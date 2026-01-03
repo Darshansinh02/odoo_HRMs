@@ -1,17 +1,44 @@
-
-import React, { useEffect, useState } from 'react';
-import { Plus, Search, MoreVertical } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { Plus, Search, Plane } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { supabase } from '../supabaseClient';
 
 const Employees = () => {
-    // Mock Data
-    const [employees] = useState([
-        { id: 'EMP001', name: 'Sarah Johnson', role: 'HR Director', department: 'Human Resources', email: 'sarah@dayflow.com', phone: '+1 (555) 123-4567', status: 'Active' },
-        { id: 'EMP002', name: 'John Smith', role: 'Software Developer', department: 'Engineering', email: 'john@dayflow.com', phone: '+1 (555) 987-6543', status: 'Active' },
-        { id: 'EMP003', name: 'Emily Davis', role: 'Marketing Manager', department: 'Marketing', email: 'emily@dayflow.com', phone: '+1 (555) 456-7890', status: 'On Leave' },
-        { id: 'EMP004', name: 'Michael Chen', role: 'Sales Representative', department: 'Sales', email: 'michael@dayflow.com', phone: '+1 (555) 234-5678', status: 'Active' },
-        { id: 'EMP005', name: 'Jessica Williams', role: 'Senior Developer', department: 'Engineering', email: 'jessica@dayflow.com', phone: '+1 (555) 876-5432', status: 'Active' },
-        { id: 'EMP006', name: 'David Brown', role: 'Financial Analyst', department: 'Finance', email: 'david@dayflow.com', phone: '+1 (555) 345-6789', status: 'Active' },
-    ]);
+    const navigate = useNavigate();
+    const [searchTerm, setSearchTerm] = useState('');
+    const [employees, setEmployees] = useState([]);
+    const [loading, setLoading] = useState(true);
+
+    useEffect(() => {
+        fetchEmployees();
+    }, []);
+
+    const fetchEmployees = async () => {
+        try {
+            const { data, error } = await supabase
+                .from('profiles')
+                .select('*');
+
+            if (error) throw error;
+            setEmployees(data || []);
+        } catch (error) {
+            console.error('Error fetching employees:', error);
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const filteredEmployees = employees.filter(emp =>
+        (emp.full_name || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+        (emp.role || '').toLowerCase().includes(searchTerm.toLowerCase())
+    );
+
+    const getStatusColor = (status) => {
+        const s = (status || 'active').toLowerCase();
+        if (s === 'present' || s === 'active') return 'var(--success)';
+        if (s === 'on leave') return '#3b82f6';
+        return 'var(--text-muted)'; // Default gray for others
+    };
 
     return (
         <div className="page-container fade-in">
@@ -25,56 +52,113 @@ const Employees = () => {
                 </button>
             </div>
 
-            {/* Stats Row */}
+            {/* Stats */}
             <div className="grid grid-cols-1 md:grid-cols-4 gap-4" style={{ marginBottom: '2rem' }}>
-                <StatBox label="Total Employees" value="6" icon="👥" />
-                <StatBox label="Active" value="5" icon="🟢" />
-                <StatBox label="On Leave" value="1" icon="🏖️" />
-                <StatBox label="Departments" value="5" icon="🏢" />
+                <StatBox label="Total Employees" value={employees.length} icon="👥" />
+                <StatBox label="Active" value={employees.filter(e => (e.status || 'Active') === 'Active').length} icon="🟢" />
+                <StatBox label="On Leave" value={employees.filter(e => e.status === 'On Leave').length} icon="✈️" />
+                <StatBox label="Absent" value={employees.filter(e => e.status === 'Absent').length} icon="⚠️" />
             </div>
 
-            {/* Filter and Search */}
+            {/* Search */}
             <div className="glass-panel" style={{ padding: '1rem', marginBottom: '1.5rem', display: 'flex', justifyContent: 'flex-end' }}>
                 <div style={{ position: 'relative', width: '300px' }}>
                     <Search size={18} style={{ position: 'absolute', left: '1rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
-                    <input type="text" placeholder="Search employees..." className="input-field" style={{ paddingLeft: '2.5rem' }} />
+                    <input
+                        type="text"
+                        placeholder="Search employees..."
+                        className="input-field"
+                        style={{ paddingLeft: '2.5rem' }}
+                        value={searchTerm}
+                        onChange={(e) => setSearchTerm(e.target.value)}
+                    />
                 </div>
             </div>
 
-            {/* Employee Grid */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                {employees.map(emp => (
-                    <div key={emp.id} className="glass-panel" style={{ padding: '1.5rem' }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '1rem' }}>
-                            <div style={{ width: '50px', height: '50px', borderRadius: '50%', background: 'linear-gradient(135deg, var(--primary), #3b82f6)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 'bold', fontSize: '1.2rem' }}>
-                                {emp.name.split(' ').map(n => n[0]).join('')}
-                            </div>
-                            <button style={{ background: 'transparent', color: 'var(--text-muted)' }}><MoreVertical size={18} /></button>
-                        </div>
-                        <h3 style={{ marginBottom: '0.25rem' }}>{emp.name}</h3>
-                        <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem', marginBottom: '1rem' }}>{emp.role}</p>
+            {/* Grid */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                {loading ? (
+                    <div style={{ gridColumn: '1/-1', textAlign: 'center', padding: '2rem', color: 'var(--text-muted)' }}>Loading...</div>
+                ) : filteredEmployees.map(emp => (
+                    <div
+                        key={emp.id}
+                        className="glass-panel"
+                        style={{
+                            position: 'relative',
+                            cursor: 'pointer',
+                            transition: 'all 0.2s',
+                            border: '1px solid var(--border-color)',
+                            padding: '1.5rem',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            alignItems: 'center'
+                        }}
+                        onClick={() => navigate(`/employees/${emp.id}`)}
+                        onMouseEnter={(e) => {
+                            e.currentTarget.style.transform = 'translateY(-4px)';
+                            e.currentTarget.style.boxShadow = '0 10px 25px -5px rgba(0, 0, 0, 0.4)';
+                        }}
+                        onMouseLeave={(e) => {
+                            e.currentTarget.style.transform = 'translateY(0)';
+                            e.currentTarget.style.boxShadow = 'var(--shadow-lg)';
+                        }}
+                    >
+                        {/* Status Dot */}
+                        <div style={{
+                            position: 'absolute',
+                            top: '1rem',
+                            right: '1rem',
+                            width: '12px',
+                            height: '12px',
+                            borderRadius: '50%',
+                            background: getStatusColor(emp.status),
+                            border: '2px solid var(--bg-card)',
+                            boxShadow: '0 0 5px rgba(0,0,0,0.5)'
+                        }} title={emp.status || 'Active'} />
 
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', fontSize: '0.85rem', color: 'var(--text-muted)' }}>
-                            <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>🏢 {emp.department}</div>
-                            <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>✉️ {emp.email}</div>
-                            <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>📞 {emp.phone}</div>
+                        {/* Avatar Box */}
+                        <div style={{
+                            width: '90px',
+                            height: '90px',
+                            marginBottom: '1rem',
+                            background: 'var(--bg-dark)',
+                            border: '1px solid var(--border-color)',
+                            borderRadius: '8px',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            overflow: 'hidden'
+                        }}>
+                            {emp.avatar_url ? (
+                                <img src={emp.avatar_url} alt={emp.full_name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                            ) : (
+                                <div style={{
+                                    width: '100%', height: '100%',
+                                    background: 'linear-gradient(135deg, var(--primary), #3b82f6)',
+                                    display: 'flex', alignItems: 'center', justifyContent: 'center',
+                                    fontSize: '2rem', fontWeight: 'bold', color: 'white'
+                                }}>
+                                    {(emp.full_name || emp.email || 'U')[0].toUpperCase()}
+                                </div>
+                            )}
                         </div>
 
-                        <div style={{ marginTop: '1.5rem', paddingTop: '1rem', borderTop: '1px solid var(--border-color)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                            <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>ID: {emp.id}</span>
-                            <span style={{
-                                padding: '0.25rem 0.75rem',
-                                borderRadius: '100px',
-                                fontSize: '0.75rem',
-                                background: emp.status === 'Active' ? 'rgba(16, 185, 129, 0.1)' : 'rgba(59, 130, 246, 0.1)',
-                                color: emp.status === 'Active' ? 'var(--success)' : '#3b82f6'
-                            }}>
-                                {emp.status}
-                            </span>
-                        </div>
+                        {/* Info */}
+                        <h3 style={{ marginBottom: '0.25rem', fontSize: '1.1rem', textAlign: 'center' }}>
+                            {emp.full_name || 'Unknown'}
+                        </h3>
+                        <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem', margin: 0 }}>
+                            {emp.role || 'Employee'}
+                        </p>
                     </div>
                 ))}
             </div>
+            {/* Empty State */}
+            {!loading && filteredEmployees.length === 0 && (
+                <div style={{ textAlign: 'center', padding: '3rem', color: 'var(--text-muted)' }}>
+                    No employees found matching your search.
+                </div>
+            )}
         </div>
     );
 };
