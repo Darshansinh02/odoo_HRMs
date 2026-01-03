@@ -27,6 +27,7 @@ create table public.attendance (
   date date not null,
   check_in time,
   check_out time,
+  duration text,
   status text check (status in ('Present', 'Absent', 'Half Day', 'Leave')),
   created_at timestamp with time zone default timezone('utc'::text, now()) not null
 );
