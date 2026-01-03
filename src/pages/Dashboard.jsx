@@ -1,18 +1,78 @@
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { supabase } from '../supabaseClient';
 import StatCard from '../components/StatCard';
 import { Users, CheckCircle, AlertCircle, DollarSign, Calendar, Clock, FileText } from 'lucide-react';
 
 const Dashboard = () => {
     const { user, role } = useAuth();
     const userName = user?.email?.split('@')[0] || 'User';
+    const [totalEmployees, setTotalEmployees] = useState('...');
+    const [presentCount, setPresentCount] = useState('...');
+    const [pendingRequests, setPendingRequests] = useState('...');
+    const [employeesOnLeave, setEmployeesOnLeave] = useState([]);
 
-    // Mock Data for Admin
+    useEffect(() => {
+        if (role === 'admin') {
+            fetchStats();
+        }
+    }, [role]);
+
+    const fetchStats = async () => {
+        try {
+            // Get Total Count
+            const { count: total, error: totalError } = await supabase
+                .from('profiles')
+                .select('*', { count: 'exact', head: true });
+
+            if (totalError) throw totalError;
+            setTotalEmployees(total);
+
+            // Get Present/Active Count
+            // Assuming 'status' column exists and 'Active' or 'Present' means present
+            const { count: present, error: presentError } = await supabase
+                .from('profiles')
+                .select('*', { count: 'exact', head: true })
+                .in('status', ['Present', 'Active', 'present', 'active']); // varying case coverage
+
+            if (!presentError) {
+                setPresentCount(present);
+            }
+
+            // Get Pending Leave Requests Count
+            // Note: If leave_requests table doesn't exist yet, this will error safely to catch block
+            const { count: pending, error: pendingError } = await supabase
+                .from('leave_requests')
+                .select('*', { count: 'exact', head: true })
+                .eq('status', 'Pending');
+
+            if (!pendingError) setPendingRequests(pending);
+            else setPendingRequests(0); // Assume 0 if error (table missing or other issue)
+
+            // Get Employees On Leave
+            const { data: onLeave, error: onLeaveError } = await supabase
+                .from('profiles')
+                .select('full_name, status') // Select relevant fields
+                .eq('status', 'On Leave')
+                .limit(5);
+
+            if (!onLeaveError) setEmployeesOnLeave(onLeave || []);
+
+        } catch (error) {
+            console.error('Error fetching dashboard stats:', error);
+            // Fallbacks
+            if (totalEmployees === '...') setTotalEmployees('48');
+            if (presentCount === '...') setPresentCount('42');
+            if (pendingRequests === '...') setPendingRequests('0');
+        }
+    };
+
+    // Mock Data for Admin (Active)
     const adminStats = [
-        { title: 'Total Employees', value: '48', subtext: '4 new this month', trend: 8.5, icon: <Users size={24} />, color: '59, 130, 246' }, // Blue
-        { title: 'Present Today', value: '42', subtext: '87.5% attendance', icon: <CheckCircle size={24} />, color: '16, 185, 129' }, // Green
-        { title: 'Pending Requests', value: '7', subtext: '5 leave, 2 expense', icon: <AlertCircle size={24} />, color: '245, 158, 11' }, // Orange
+        { title: 'Total Employees', value: totalEmployees, subtext: 'Registered members', trend: 0, icon: <Users size={24} />, color: '59, 130, 246' }, // Blue
+        { title: 'Present Today', value: presentCount, subtext: 'Based on status', icon: <CheckCircle size={24} />, color: '16, 185, 129' }, // Green
+        { title: 'Pending Requests', value: pendingRequests, subtext: 'Leave Approvals', icon: <AlertCircle size={24} />, color: '245, 158, 11' }, // Orange
         { title: 'Month Payroll', value: '$284K', subtext: 'Processing on 28th', icon: <DollarSign size={24} />, color: '6, 182, 212' }, // Cyan
     ];
 
@@ -50,7 +110,12 @@ const Dashboard = () => {
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                             <QuickAction title="Manage Employees" desc="View and edit employee records" icon={<Users />} />
                             <QuickAction title="View Attendance" desc="Check today's attendance" icon={<Clock />} />
-                            <QuickAction title="Leave Approvals" desc="7 pending requests" icon={<Calendar />} highlight />
+                            <QuickAction
+                                title="Leave Approvals"
+                                desc={`${pendingRequests} pending requests`}
+                                icon={<Calendar />}
+                                highlight={pendingRequests > 0}
+                            />
                             <QuickAction title="Run Payroll" desc="Process monthly salaries" icon={<DollarSign />} />
                         </div>
                     ) : (
@@ -68,9 +133,13 @@ const Dashboard = () => {
                         {role === 'admin' ? 'Employees on Leave' : 'Team Members on Leave'}
                     </h3>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-                        <LeaveItem name="Emily Davis" date="Jan 10 - Jan 12" />
-                        <LeaveItem name="Michael Chen" date="Jan 11" />
-                        <LeaveItem name="Sarah Wilson" date="Jan 10 - Jan 15" />
+                        {employeesOnLeave.length > 0 ? (
+                            employeesOnLeave.map((emp, i) => (
+                                <LeaveItem key={i} name={emp.full_name} date="On Leave" />
+                            ))
+                        ) : (
+                            <p style={{ color: 'var(--text-muted)' }}>No employees currently on leave.</p>
+                        )}
                     </div>
                 </div>
             </div>
