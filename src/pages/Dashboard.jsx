@@ -59,11 +59,12 @@ const Dashboard = () => {
         try {
             const now = new Date();
             const today = now.toISOString().split('T')[0];
+            const timeString = now.toTimeString().split(' ')[0]; // HH:MM:SS
 
             const newRecord = {
                 user_id: user.id,
                 date: today,
-                check_in: now.toISOString(),
+                check_in: timeString,
                 status: 'Present'
             };
 
@@ -88,7 +89,9 @@ const Dashboard = () => {
         setLoading(true);
         try {
             const now = new Date();
-            const checkInTime = new Date(attendanceToday.check_in);
+            const timeString = now.toTimeString().split(' ')[0]; // HH:MM:SS
+            // Reconstruct Date object for calculation
+            const checkInTime = new Date(`${attendanceToday.date}T${attendanceToday.check_in}`);
             const durationMs = now - checkInTime;
             const hours = Math.floor(durationMs / 3600000);
             const minutes = Math.floor((durationMs % 3600000) / 60000);
@@ -97,7 +100,7 @@ const Dashboard = () => {
             const { error } = await supabase
                 .from('attendance')
                 .update({
-                    check_out: now.toISOString(),
+                    check_out: timeString,
                     duration: durationStr
                 })
                 .eq('id', attendanceToday.id);
@@ -238,8 +241,8 @@ const Dashboard = () => {
                                         {recentLogs.length > 0 ? recentLogs.map((log, i) => (
                                             <tr key={i} style={{ borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
                                                 <td style={{ padding: '0.75rem' }}>{new Date(log.date).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}</td>
-                                                <td style={{ padding: '0.75rem' }}>{log.check_in ? new Date(log.check_in).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '--'}</td>
-                                                <td style={{ padding: '0.75rem' }}>{log.check_out ? new Date(log.check_out).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '--'}</td>
+                                                <td style={{ padding: '0.75rem' }}>{log.check_in ? log.check_in.substring(0, 5) : '--'}</td>
+                                                <td style={{ padding: '0.75rem' }}>{log.check_out ? log.check_out.substring(0, 5) : '--'}</td>
                                                 <td style={{ padding: '0.75rem', fontFamily: 'monospace' }}>{log.duration || '--'}</td>
                                                 <td style={{ padding: '0.75rem' }}>
                                                     <span style={{
