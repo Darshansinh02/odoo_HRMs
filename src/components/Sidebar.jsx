@@ -29,9 +29,9 @@ const Sidebar = () => {
                 </div>
                 {user && (
                     <div className="user-mini-profile">
-                        <div className="avatar-placeholder">{user.email[0].toUpperCase()}</div>
+                        <div className="avatar-placeholder">{user?.email?.[0]?.toUpperCase() || 'U'}</div>
                         <div className="user-info">
-                            <span className="user-name">{user.email.split('@')[0]}</span>
+                            <span className="user-name">{user?.email?.split('@')[0] || 'User'}</span>
                             <span className="user-role">{role}</span>
                         </div>
                     </div>
