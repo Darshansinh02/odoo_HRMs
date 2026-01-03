@@ -77,11 +77,16 @@ export const AuthProvider = ({ children }) => {
     };
 
     const signOut = async () => {
-        if (!isSupabaseConfigured()) {
+        try {
+            if (isSupabaseConfigured()) {
+                await supabase.auth.signOut();
+            }
+        } catch (error) {
+            console.error("Error signing out:", error);
+        } finally {
             setUser(null);
-            return;
+            setRole('employee');
         }
-        return supabase.auth.signOut();
     };
 
     const resetPassword = async (email) => {
