@@ -3,15 +3,29 @@ import { useAuth } from '../context/AuthContext';
 import { supabase } from '../supabaseClient';
 import { User, Mail, Phone, MapPin, Briefcase, Hash } from 'lucide-react';
 
+const COUNTRY_CODES = [
+    { code: '+1', country: 'US/CA', limit: 10 },
+    { code: '+44', country: 'UK', limit: 10 },
+    { code: '+91', country: 'IN', limit: 10 },
+    { code: '+61', country: 'AU', limit: 9 },
+    { code: '+81', country: 'JP', limit: 10 },
+    { code: '+49', country: 'DE', limit: 11 },
+    { code: '+86', country: 'CN', limit: 11 },
+    { code: '+33', country: 'FR', limit: 9 },
+    { code: '+971', country: 'UAE', limit: 9 },
+    { code: '+966', country: 'SA', limit: 9 },
+    { code: '+7', country: 'RU', limit: 10 },
+];
+
 const Profile = () => {
-    const { user } = useAuth();
+    const { user, isMock } = useAuth();
     const [profile, setProfile] = useState(null);
     const [loading, setLoading] = useState(true);
-    const [saving, setSaving] = useState(false);
 
-    // Editable Fields State
+    // Form states
+    const [phoneCode, setPhoneCode] = useState('+1');
+    const [phoneNumber, setPhoneNumber] = useState('');
     const [formData, setFormData] = useState({
-        phone: '',
         address: ''
     });
 
@@ -21,7 +35,51 @@ const Profile = () => {
         }
     }, [user]);
 
+    useEffect(() => {
+        if (profile?.phone) {
+            const sortedCodes = [...COUNTRY_CODES].sort((a, b) => b.code.length - a.code.length);
+            const found = sortedCodes.find(c => profile.phone.startsWith(c.code));
+
+            if (found) {
+                setPhoneCode(found.code);
+                // Extract only digits from the rest of the string
+                const rawNumber = profile.phone.slice(found.code.length).replace(/\D/g, '');
+                setPhoneNumber(rawNumber);
+            } else {
+                setPhoneNumber(profile.phone);
+            }
+        }
+        if (profile?.address) {
+            setFormData(prev => ({ ...prev, address: profile.address }));
+        }
+    }, [profile]);
+
+    const handlePhoneChange = (e) => {
+        const value = e.target.value.replace(/\D/g, '');
+        const currentLimit = COUNTRY_CODES.find(c => c.code === phoneCode)?.limit || 15;
+
+        if (value.length <= currentLimit) {
+            setPhoneNumber(value);
+        }
+    };
+
+    const getCurrentLimit = () => {
+        return COUNTRY_CODES.find(c => c.code === phoneCode)?.limit || 15;
+    };
+
     const fetchProfile = async () => {
+        if (isMock) {
+            setProfile({
+                full_name: 'Demo User',
+                role: 'Administrator',
+                employee_id: 'EMP-001',
+                phone: '+1 (555) 000-0000',
+                address: '123 Mock Lane, Demo City'
+            });
+            setLoading(false);
+            return;
+        }
+
         try {
             const { data, error } = await supabase
                 .from('profiles')
@@ -31,37 +89,11 @@ const Profile = () => {
 
             if (error) throw error;
             setProfile(data);
-            setFormData({
-                phone: data.phone || '',
-                address: data.address || ''
-            });
+            // formData is updated in the useEffect dependent on profile
         } catch (error) {
             console.error('Error fetching profile:', error);
         } finally {
             setLoading(false);
-        }
-    };
-
-    const handleSave = async () => {
-        try {
-            setSaving(true);
-            const { error } = await supabase
-                .from('profiles')
-                .update({
-                    phone: formData.phone,
-                    address: formData.address
-                })
-                .eq('id', user.id);
-
-            if (error) throw error;
-
-            // Update local state to reflect changes immediately
-            setProfile(prev => ({ ...prev, ...formData }));
-            alert('Profile updated successfully!');
-        } catch (error) {
-            alert('Error updating profile: ' + error.message);
-        } finally {
-            setSaving(false);
         }
     };
 
@@ -77,14 +109,18 @@ const Profile = () => {
                     <h2 style={{ marginBottom: '0.5rem' }}>{profile?.full_name || 'User'}</h2>
                     <p style={{ color: 'var(--text-muted)', textTransform: 'capitalize' }}>{profile?.role || 'Employee'}</p>
 
+                    {/* Display Employee ID */}
                     <div style={{ marginTop: '1rem', background: 'rgba(255,255,255,0.1)', padding: '0.5rem 1rem', borderRadius: '100px', display: 'inline-block', fontSize: '0.9rem', border: '1px solid var(--border-color)' }}>
                         ID: <span style={{ fontFamily: 'monospace', fontWeight: 'bold', color: 'var(--primary)' }}>{profile?.employee_id || '---'}</span>
                     </div>
 
                     <div style={{ marginTop: '2rem', textAlign: 'left', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
                         <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center', color: 'var(--text-muted)' }}><Mail size={18} /> {user?.email}</div>
-                        <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center', color: 'var(--text-muted)' }}><Phone size={18} /> {profile?.phone || 'Not set'}</div>
-                        <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center', color: 'var(--text-muted)' }}><MapPin size={18} /> {profile?.address || 'Not set'}</div>
+                        <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center', color: 'var(--text-muted)' }}>
+                            <Phone size={18} />
+                            {profile?.phone || `${phoneCode} ${phoneNumber}`}
+                        </div>
+                        <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center', color: 'var(--text-muted)' }}><MapPin size={18} /> {profile?.address || 'New York, USA'}</div>
                     </div>
                 </div>
 
@@ -108,13 +144,33 @@ const Profile = () => {
                         </div>
                         <div className="form-group">
                             <label style={{ display: 'block', marginBottom: '0.5rem', fontSize: '0.9rem', color: 'var(--text-muted)' }}>Phone Number</label>
-                            <input
-                                type="tel"
-                                className="input-field"
-                                value={formData.phone}
-                                onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                                placeholder="+1 (555) 000-0000"
-                            />
+                            <div style={{ display: 'flex', gap: '0.5rem' }}>
+                                <select
+                                    className="input-field"
+                                    style={{ width: '110px', paddingRight: '0' }}
+                                    value={phoneCode}
+                                    onChange={(e) => setPhoneCode(e.target.value)}
+                                >
+                                    {COUNTRY_CODES.map(country => (
+                                        <option key={country.code} value={country.code}>
+                                            {country.code} ({country.country})
+                                        </option>
+                                    ))}
+                                </select>
+                                <input
+                                    type="text"
+                                    className="input-field"
+                                    value={phoneNumber}
+                                    onChange={handlePhoneChange}
+                                    placeholder="Number..."
+                                    style={{ flex: 1 }}
+                                />
+                            </div>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '0.25rem' }}>
+                                <small style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>
+                                    {phoneNumber.length} / {getCurrentLimit()} digits
+                                </small>
+                            </div>
                         </div>
                         <div className="form-group" style={{ gridColumn: '1 / -1' }}>
                             <label style={{ display: 'block', marginBottom: '0.5rem', fontSize: '0.9rem', color: 'var(--text-muted)' }}>Address</label>
@@ -132,10 +188,14 @@ const Profile = () => {
                                 type="button"
                                 className="btn-primary"
                                 style={{ width: 'auto' }}
-                                onClick={handleSave}
-                                disabled={saving}
+                                onClick={() => {
+                                    // Construct full phone
+                                    const fullPhone = `${phoneCode} ${phoneNumber}`;
+                                    // TODO: Implement update to Supabase
+                                    alert(`Update to be implemented.\nPhone: ${fullPhone}\nAddress: ${formData.address}`);
+                                }}
                             >
-                                {saving ? 'Saving...' : 'Save Changes'}
+                                Save Changes
                             </button>
                         </div>
                     </form>
