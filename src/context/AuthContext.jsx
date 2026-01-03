@@ -84,12 +84,30 @@ export const AuthProvider = ({ children }) => {
         return supabase.auth.signOut();
     };
 
+    const resetPassword = async (email) => {
+        if (!isSupabaseConfigured()) {
+            return { error: null, data: { message: "Mock password reset email sent" } };
+        }
+        return supabase.auth.resetPasswordForEmail(email, {
+            redirectTo: `${window.location.origin}/update-password`,
+        });
+    };
+
+    const updatePassword = async (newPassword) => {
+        if (!isSupabaseConfigured()) {
+            return { error: null, data: { user: { ...user }, session: {} } };
+        }
+        return supabase.auth.updateUser({ password: newPassword });
+    };
+
     const value = {
         user,
         role,
         signIn,
         signUp,
         signOut,
+        resetPassword,
+        updatePassword,
         loading,
         isMock: !isSupabaseConfigured()
     };

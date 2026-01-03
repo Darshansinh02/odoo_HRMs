@@ -111,6 +111,12 @@ const Login = () => {
                             />
                         </div>
 
+                        {!isSignUp && (
+                            <div className="forgot-password-link">
+                                <Link to="/forgot-password">Forgot Password?</Link>
+                            </div>
+                        )}
+
                         {error && <div className={error.includes('successful') ? "success-message" : "error-message"}>{error}</div>}
 
                         <button type="submit" className="btn-primary" disabled={loading}>
