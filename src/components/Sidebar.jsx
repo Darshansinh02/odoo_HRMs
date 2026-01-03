@@ -27,15 +27,7 @@ const Sidebar = () => {
                     <Hexagon className="logo-icon" size={32} />
                     <span className="logo-text">Dayflow</span>
                 </div>
-                {user && (
-                    <div className="user-mini-profile">
-                        <div className="avatar-placeholder">{user?.email?.[0]?.toUpperCase() || 'U'}</div>
-                        <div className="user-info">
-                            <span className="user-name">{user?.email?.split('@')[0] || 'User'}</span>
-                            <span className="user-role">{role}</span>
-                        </div>
-                    </div>
-                )}
+                {/* User profile moved to TopBar */}
             </div>
 
             <nav className="sidebar-nav">
@@ -51,12 +43,7 @@ const Sidebar = () => {
                 ))}
             </nav>
 
-            <div className="sidebar-footer">
-                <button onClick={signOut} className="logout-btn">
-                    <LogOut size={20} />
-                    <span>Logout</span>
-                </button>
-            </div>
+
         </aside>
     );
 };
