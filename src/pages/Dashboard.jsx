@@ -1,26 +1,146 @@
 
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { supabase } from '../supabaseClient';
 import StatCard from '../components/StatCard';
-import { Users, CheckCircle, AlertCircle, DollarSign, Calendar, Clock, FileText } from 'lucide-react';
+import { Users, CheckCircle, AlertCircle, DollarSign, Calendar, Clock, FileText, LogIn, LogOut, Timer } from 'lucide-react';
 
 const Dashboard = () => {
     const { user, role } = useAuth();
     const userName = user?.email?.split('@')[0] || 'User';
 
-    // Mock Data for Admin
+    // State for Attendance
+    const [attendanceToday, setAttendanceToday] = useState(null);
+    const [recentLogs, setRecentLogs] = useState([]);
+    const [loading, setLoading] = useState(false);
+    const [currentTime, setCurrentTime] = useState(new Date());
+
+    // Update clock every minute
+    useEffect(() => {
+        const timer = setInterval(() => setCurrentTime(new Date()), 60000);
+        return () => clearInterval(timer);
+    }, []);
+
+    useEffect(() => {
+        if (user) fetchAttendanceData();
+    }, [user]);
+
+    const fetchAttendanceData = async () => {
+        try {
+            const today = new Date().toISOString().split('T')[0];
+
+            // Fetch Today's Record
+            const { data: todayData, error: todayError } = await supabase
+                .from('attendance')
+                .select('*')
+                .eq('user_id', user.id)
+                .eq('date', today)
+                .maybeSingle();
+
+            if (!todayError) setAttendanceToday(todayData);
+
+            // Fetch Recent Logs (Last 7 days)
+            const { data: history, error: historyError } = await supabase
+                .from('attendance')
+                .select('*')
+                .eq('user_id', user.id)
+                .order('date', { ascending: false })
+                .limit(7);
+
+            if (!historyError) setRecentLogs(history || []);
+        } catch (error) {
+            console.error("Error fetching attendance:", error);
+        }
+    };
+
+    const handleCheckIn = async () => {
+        if (!user) return;
+        setLoading(true);
+        try {
+            const now = new Date();
+            const today = now.toISOString().split('T')[0];
+
+            const newRecord = {
+                user_id: user.id,
+                date: today,
+                check_in: now.toISOString(),
+                status: 'Present'
+            };
+
+            const { data, error } = await supabase
+                .from('attendance')
+                .insert([newRecord])
+                .select()
+                .single();
+
+            if (error) throw error;
+            setAttendanceToday(data);
+            fetchAttendanceData(); // Refresh list
+        } catch (error) {
+            alert('Error checking in: ' + error.message);
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const handleCheckOut = async () => {
+        if (!attendanceToday) return;
+        setLoading(true);
+        try {
+            const now = new Date();
+            const checkInTime = new Date(attendanceToday.check_in);
+            const durationMs = now - checkInTime;
+            const hours = Math.floor(durationMs / 3600000);
+            const minutes = Math.floor((durationMs % 3600000) / 60000);
+            const durationStr = `${hours}h ${minutes}m`;
+
+            const { error } = await supabase
+                .from('attendance')
+                .update({
+                    check_out: now.toISOString(),
+                    duration: durationStr
+                })
+                .eq('id', attendanceToday.id);
+
+            if (error) throw error;
+            setAttendanceToday({ ...attendanceToday, check_out: now.toISOString(), duration: durationStr });
+            fetchAttendanceData(); // Refresh list
+        } catch (error) {
+            alert('Error checking out: ' + error.message);
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    // Calculate live elapsed time for today if checked in but not checked out
+    const getLiveDuration = () => {
+        if (!attendanceToday?.check_in || attendanceToday?.check_out) return null;
+        const start = new Date(attendanceToday.check_in);
+        const diff = currentTime - start;
+        const hours = Math.floor(diff / 3600000);
+        const minutes = Math.floor((diff % 3600000) / 60000);
+        return `${hours}h ${minutes}m`;
+    };
+
+    // Mock Data for Admin (Preserved)
     const adminStats = [
-        { title: 'Total Employees', value: '48', subtext: '4 new this month', trend: 8.5, icon: <Users size={24} />, color: '59, 130, 246' }, // Blue
-        { title: 'Present Today', value: '42', subtext: '87.5% attendance', icon: <CheckCircle size={24} />, color: '16, 185, 129' }, // Green
-        { title: 'Pending Requests', value: '7', subtext: '5 leave, 2 expense', icon: <AlertCircle size={24} />, color: '245, 158, 11' }, // Orange
-        { title: 'Month Payroll', value: '$284K', subtext: 'Processing on 28th', icon: <DollarSign size={24} />, color: '6, 182, 212' }, // Cyan
+        { title: 'Total Employees', value: '48', subtext: '4 new this month', trend: 8.5, icon: <Users size={24} />, color: '59, 130, 246' },
+        { title: 'Present Today', value: '42', subtext: '87.5% attendance', icon: <CheckCircle size={24} />, color: '16, 185, 129' },
+        { title: 'Pending Requests', value: '7', subtext: '5 leave, 2 expense', icon: <AlertCircle size={24} />, color: '245, 158, 11' },
+        { title: 'Month Payroll', value: '$284K', subtext: 'Processing on 28th', icon: <DollarSign size={24} />, color: '6, 182, 212' },
     ];
 
-    // Mock Data for Employee
+    // Employee Stats updated with real data if available
     const employeeStats = [
+        {
+            title: 'Today\'s Status',
+            value: attendanceToday ? (attendanceToday.check_out ? 'Completed' : 'Working') : 'Not Started',
+            subtext: getLiveDuration() || (attendanceToday?.duration ? `Logged: ${attendanceToday.duration}` : 'Check in to start'),
+            icon: <Clock size={24} />,
+            color: attendanceToday?.check_out ? '16, 185, 129' : (attendanceToday ? '59, 130, 246' : '100, 116, 139')
+        },
         { title: 'Attendance', value: '96%', subtext: 'This month', trend: 2, icon: <CheckCircle size={24} />, color: '16, 185, 129' },
         { title: 'Leave Balance', value: '12', subtext: 'Days remaining', icon: <Calendar size={24} />, color: '59, 130, 246' },
-        { title: 'Next Holiday', value: 'Jan 26', subtext: 'Republic Day', icon: <Clock size={24} />, color: '245, 158, 11' },
         { title: 'Payslip', value: 'Dec', subtext: 'Available for download', icon: <FileText size={24} />, color: '6, 182, 212' },
     ];
 
@@ -44,7 +164,7 @@ const Dashboard = () => {
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                 {/* Main Content Area */}
                 <div className="lg:col-span-2 glass-panel" style={{ padding: '2rem' }}>
-                    <h3 style={{ marginBottom: '1.5rem', fontSize: '1.2rem' }}>{role === 'admin' ? 'Quick Actions' : 'Recent Activity'}</h3>
+                    <h3 style={{ marginBottom: '1.5rem', fontSize: '1.2rem' }}>{role === 'admin' ? 'Quick Actions' : 'My Activity'}</h3>
 
                     {role === 'admin' ? (
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -54,10 +174,93 @@ const Dashboard = () => {
                             <QuickAction title="Run Payroll" desc="Process monthly salaries" icon={<DollarSign />} />
                         </div>
                     ) : (
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-                            <ActivityItem time="Today, 09:02 AM" text="You checked in" />
-                            <ActivityItem time="Yesterday" text="Leave request approved" type="success" />
-                            <ActivityItem time="Jan 10" text="Salary credited" type="info" />
+                        <div>
+                            {/* Check In/Out Widget */}
+                            <div style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                background: 'rgba(255,255,255,0.03)',
+                                padding: '1.5rem',
+                                borderRadius: '12px',
+                                marginBottom: '2rem',
+                                border: '1px solid var(--border-color)'
+                            }}>
+                                <div>
+                                    <h4 style={{ fontSize: '1.1rem', marginBottom: '0.5rem' }}>
+                                        {attendanceToday ? (attendanceToday.check_out ? "You are checked out" : "You are checked in") : "You haven't checked in yet"}
+                                    </h4>
+                                    <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>
+                                        {attendanceToday?.check_in && `Started at ${new Date(attendanceToday.check_in).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`}
+                                        {attendanceToday?.check_out && ` • Ended at ${new Date(attendanceToday.check_out).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`}
+                                    </p>
+                                </div>
+
+                                {!attendanceToday ? (
+                                    <button
+                                        onClick={handleCheckIn}
+                                        disabled={loading}
+                                        className="btn-primary"
+                                        style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.75rem 1.5rem' }}
+                                    >
+                                        <LogIn size={20} /> {loading ? 'Processing...' : 'Check In'}
+                                    </button>
+                                ) : !attendanceToday.check_out ? (
+                                    <button
+                                        onClick={handleCheckOut}
+                                        disabled={loading}
+                                        className="btn-primary" // Could make this red/warning style
+                                        style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.75rem 1.5rem', background: 'var(--warning)' }} // Example custom color
+                                    >
+                                        <LogOut size={20} /> {loading ? 'Processing...' : 'Check Out'}
+                                    </button>
+                                ) : (
+                                    <button disabled style={{ opacity: 0.6, cursor: 'not-allowed', padding: '0.75rem 1.5rem' }} className="btn-primary">
+                                        <CheckCircle size={20} /> Completed
+                                    </button>
+                                )}
+                            </div>
+
+                            {/* Weekly Attendance Table */}
+                            <h4 style={{ marginBottom: '1rem', fontSize: '1rem', color: 'var(--text-muted)' }}>Recent History (7 Days)</h4>
+                            <div style={{ overflowX: 'auto' }}>
+                                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.9rem' }}>
+                                    <thead>
+                                        <tr style={{ textAlign: 'left', borderBottom: '1px solid var(--border-color)' }}>
+                                            <th style={{ padding: '0.75rem', color: 'var(--text-muted)' }}>Date</th>
+                                            <th style={{ padding: '0.75rem', color: 'var(--text-muted)' }}>In</th>
+                                            <th style={{ padding: '0.75rem', color: 'var(--text-muted)' }}>Out</th>
+                                            <th style={{ padding: '0.75rem', color: 'var(--text-muted)' }}>Duration</th>
+                                            <th style={{ padding: '0.75rem', color: 'var(--text-muted)' }}>Status</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {recentLogs.length > 0 ? recentLogs.map((log, i) => (
+                                            <tr key={i} style={{ borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
+                                                <td style={{ padding: '0.75rem' }}>{new Date(log.date).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}</td>
+                                                <td style={{ padding: '0.75rem' }}>{log.check_in ? new Date(log.check_in).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '--'}</td>
+                                                <td style={{ padding: '0.75rem' }}>{log.check_out ? new Date(log.check_out).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '--'}</td>
+                                                <td style={{ padding: '0.75rem', fontFamily: 'monospace' }}>{log.duration || '--'}</td>
+                                                <td style={{ padding: '0.75rem' }}>
+                                                    <span style={{
+                                                        background: 'rgba(16, 185, 129, 0.1)',
+                                                        color: 'var(--success)',
+                                                        padding: '2px 8px',
+                                                        borderRadius: '12px',
+                                                        fontSize: '0.75rem'
+                                                    }}>
+                                                        {log.status}
+                                                    </span>
+                                                </td>
+                                            </tr>
+                                        )) : (
+                                            <tr>
+                                                <td colSpan="5" style={{ padding: '1rem', textAlign: 'center', color: 'var(--text-muted)' }}>No recent records found.</td>
+                                            </tr>
+                                        )}
+                                    </tbody>
+                                </table>
+                            </div>
                         </div>
                     )}
                 </div>
@@ -113,13 +316,6 @@ const LeaveItem = ({ name, date }) => (
             <div style={{ fontSize: '0.9rem', fontWeight: '500' }}>{name}</div>
             <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>{date}</div>
         </div>
-    </div>
-);
-
-const ActivityItem = ({ time, text, type }) => (
-    <div style={{ display: 'flex', gap: '1rem', padding: '1rem', borderBottom: '1px solid var(--border-color)' }}>
-        <div style={{ minWidth: '100px', fontSize: '0.85rem', color: 'var(--text-muted)' }}>{time}</div>
-        <div style={{ fontWeight: '500' }}>{text}</div>
     </div>
 );
 
