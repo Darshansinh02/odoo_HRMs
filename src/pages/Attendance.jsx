@@ -67,10 +67,10 @@ const Attendance = () => {
                                             {new Date(rec.date).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}
                                         </td>
                                         <td style={{ padding: '1rem' }}>
-                                            {rec.check_in ? new Date(rec.check_in).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '--'}
+                                            {rec.check_in ? rec.check_in.substring(0, 5) : '--'}
                                         </td>
                                         <td style={{ padding: '1rem' }}>
-                                            {rec.check_out ? new Date(rec.check_out).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '--'}
+                                            {rec.check_out ? rec.check_out.substring(0, 5) : '--'}
                                         </td>
                                         <td style={{ padding: '1rem', fontFamily: 'monospace' }}>{rec.duration || '--'}</td>
                                         <td style={{ padding: '1rem' }}>

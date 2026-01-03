@@ -115,7 +115,7 @@ const Dashboard = () => {
     // Calculate live elapsed time for today if checked in but not checked out
     const getLiveDuration = () => {
         if (!attendanceToday?.check_in || attendanceToday?.check_out) return null;
-        const start = new Date(attendanceToday.check_in);
+        const start = new Date(`${attendanceToday.date}T${attendanceToday.check_in}`);
         const diff = currentTime - start;
         const hours = Math.floor(diff / 3600000);
         const minutes = Math.floor((diff % 3600000) / 60000);
