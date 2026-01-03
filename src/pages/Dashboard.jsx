@@ -1,24 +1,40 @@
-
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { supabase } from '../supabaseClient';
 import StatCard from '../components/StatCard';
-import { Users, CheckCircle, AlertCircle, DollarSign, Calendar, Clock, FileText, LogIn, LogOut, Timer } from 'lucide-react';
+import { Users, CheckCircle, AlertCircle, DollarSign, Calendar, Clock, FileText, LogIn, LogOut } from 'lucide-react';
 
 const Dashboard = () => {
     const { user, role } = useAuth();
     const userName = user?.email?.split('@')[0] || 'User';
+
+    // Admin State
     const [totalEmployees, setTotalEmployees] = useState('...');
     const [presentCount, setPresentCount] = useState('...');
     const [pendingRequests, setPendingRequests] = useState('...');
     const [employeesOnLeave, setEmployeesOnLeave] = useState([]);
 
+    // Employee State
+    const [attendanceToday, setAttendanceToday] = useState(null);
+    const [recentLogs, setRecentLogs] = useState([]);
+    const [currentTime, setCurrentTime] = useState(new Date());
+    const [loading, setLoading] = useState(false);
+
+    // Clock for Employee Dashboard
+    useEffect(() => {
+        const timer = setInterval(() => setCurrentTime(new Date()), 60000);
+        return () => clearInterval(timer);
+    }, []);
+
     useEffect(() => {
         if (role === 'admin') {
             fetchStats();
+        } else if (user) {
+            fetchAttendanceData();
         }
-    }, [role]);
+    }, [role, user]);
 
+    // Admin: Fetch Stats
     const fetchStats = async () => {
         try {
             // Get Total Count
@@ -30,30 +46,26 @@ const Dashboard = () => {
             setTotalEmployees(total);
 
             // Get Present/Active Count
-            // Assuming 'status' column exists and 'Active' or 'Present' means present
             const { count: present, error: presentError } = await supabase
                 .from('profiles')
                 .select('*', { count: 'exact', head: true })
-                .in('status', ['Present', 'Active', 'present', 'active']); // varying case coverage
+                .in('status', ['Present', 'Active', 'present', 'active']);
 
-            if (!presentError) {
-                setPresentCount(present);
-            }
+            if (!presentError) setPresentCount(present);
 
             // Get Pending Leave Requests Count
-            // Note: If leave_requests table doesn't exist yet, this will error safely to catch block
             const { count: pending, error: pendingError } = await supabase
                 .from('leave_requests')
                 .select('*', { count: 'exact', head: true })
                 .eq('status', 'Pending');
 
             if (!pendingError) setPendingRequests(pending);
-            else setPendingRequests(0); // Assume 0 if error (table missing or other issue)
+            else setPendingRequests(0);
 
             // Get Employees On Leave
             const { data: onLeave, error: onLeaveError } = await supabase
                 .from('profiles')
-                .select('full_name, status') // Select relevant fields
+                .select('full_name, status')
                 .eq('status', 'On Leave')
                 .limit(5);
 
@@ -61,22 +73,117 @@ const Dashboard = () => {
 
         } catch (error) {
             console.error('Error fetching dashboard stats:', error);
-            // Fallbacks
             if (totalEmployees === '...') setTotalEmployees('48');
             if (presentCount === '...') setPresentCount('42');
             if (pendingRequests === '...') setPendingRequests('0');
         }
     };
 
-    // Mock Data for Admin
+    // Employee: Fetch Attendance
+    const fetchAttendanceData = async () => {
+        try {
+            const today = new Date().toISOString().split('T')[0];
+
+            // Fetch Today's Record
+            const { data: todayData, error: todayError } = await supabase
+                .from('attendance')
+                .select('*')
+                .eq('user_id', user.id)
+                .eq('date', today)
+                .maybeSingle();
+
+            if (!todayError) setAttendanceToday(todayData);
+
+            // Fetch Recent Logs (Last 7 days)
+            const { data: history, error: historyError } = await supabase
+                .from('attendance')
+                .select('*')
+                .eq('user_id', user.id)
+                .order('date', { ascending: false })
+                .limit(7);
+
+            if (!historyError) setRecentLogs(history || []);
+        } catch (error) {
+            console.error("Error fetching attendance:", error);
+        }
+    };
+
+    const handleCheckIn = async () => {
+        if (!user) return;
+        setLoading(true);
+        try {
+            const now = new Date();
+            const today = now.toISOString().split('T')[0];
+            const timeString = now.toTimeString().split(' ')[0]; // HH:MM:SS
+
+            const newRecord = {
+                user_id: user.id,
+                date: today,
+                check_in: timeString,
+                status: 'Present'
+            };
+
+            const { data, error } = await supabase
+                .from('attendance')
+                .insert([newRecord])
+                .select()
+                .single();
+
+            if (error) throw error;
+            setAttendanceToday(data);
+            fetchAttendanceData();
+        } catch (error) {
+            alert('Error checking in: ' + error.message);
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const handleCheckOut = async () => {
+        if (!attendanceToday) return;
+        setLoading(true);
+        try {
+            const now = new Date();
+            const timeString = now.toTimeString().split(' ')[0]; // HH:MM:SS
+            const checkInTime = new Date(`${attendanceToday.date}T${attendanceToday.check_in}`);
+            const durationMs = now - checkInTime;
+            const hours = Math.floor(durationMs / 3600000);
+            const minutes = Math.floor((durationMs % 3600000) / 60000);
+            const durationStr = `${hours}h ${minutes}m`;
+
+            const { error } = await supabase
+                .from('attendance')
+                .update({ check_out: timeString, duration: durationStr })
+                .eq('id', attendanceToday.id);
+
+            if (error) throw error;
+            setAttendanceToday({ ...attendanceToday, check_out: now.toISOString(), duration: durationStr });
+            fetchAttendanceData();
+        } catch (error) {
+            alert('Error checking out: ' + error.message);
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const getLiveDuration = () => {
+        if (!attendanceToday?.check_in || attendanceToday?.check_out) return null;
+        const start = new Date(`${attendanceToday.date}T${attendanceToday.check_in}`);
+        const diff = currentTime - start;
+        const hours = Math.floor(diff / 3600000);
+        const minutes = Math.floor((diff % 3600000) / 60000);
+        return `${hours}h ${minutes}m`;
+    };
+
+    // Data for Admin (Active)
     const adminStats = [
-        { title: 'Total Employees', value: '48', subtext: '4 new this month', trend: 8.5, icon: <Users size={24} />, color: '59, 130, 246' }, // Blue
-        { title: 'Present Today', value: '42', subtext: '87.5% attendance', icon: <CheckCircle size={24} />, color: '16, 185, 129' }, // Green
-        { title: 'Pending Requests', value: '7', subtext: '5 leave, 2 expense', icon: <AlertCircle size={24} />, color: '245, 158, 11' }, // Orange
-        { title: 'Month Payroll', value: '$284K', subtext: 'Processing on 28th', icon: <DollarSign size={24} />, color: '6, 182, 212' }, // Cyan
+        { title: 'Total Employees', value: totalEmployees, subtext: 'Registered members', trend: 0, icon: <Users size={24} />, color: '59, 130, 246' },
+        { title: 'Present Today', value: presentCount, subtext: 'Based on status', icon: <CheckCircle size={24} />, color: '16, 185, 129' },
+        { title: 'Pending Requests', value: pendingRequests, subtext: 'Leave Approvals', icon: <AlertCircle size={24} />, color: '245, 158, 11' },
+        { title: 'Month Payroll', value: '$284K', subtext: 'Processing on 28th', icon: <DollarSign size={24} />, color: '6, 182, 212' },
     ];
 
-    // Employee Stats updated with real data if available
+    // Data for Employee
     const employeeStats = [
         {
             title: 'Today\'s Status',
@@ -160,13 +267,13 @@ const Dashboard = () => {
                                     <button
                                         onClick={handleCheckOut}
                                         disabled={loading}
-                                        className="btn-primary" // Could make this red/warning style
-                                        style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.75rem 1.5rem', background: 'var(--warning)' }} // Example custom color
+                                        className="btn-primary"
+                                        style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.75rem 1.5rem', background: 'var(--warning)', borderColor: 'var(--warning)' }}
                                     >
                                         <LogOut size={20} /> {loading ? 'Processing...' : 'Check Out'}
                                     </button>
                                 ) : (
-                                    <button disabled style={{ opacity: 0.6, cursor: 'not-allowed', padding: '0.75rem 1.5rem' }} className="btn-primary">
+                                    <button disabled style={{ opacity: 0.6, cursor: 'not-allowed', padding: '0.75rem 1.5rem', background: 'var(--bg-card)', border: '1px solid var(--success)', color: 'var(--success)' }} className="btn-primary">
                                         <CheckCircle size={20} /> Completed
                                     </button>
                                 )}
@@ -236,7 +343,7 @@ const Dashboard = () => {
     );
 };
 
-// Sub-components for local use
+// Sub-components
 const QuickAction = ({ title, desc, icon, highlight }) => (
     <button className={`glass-panel`} style={{
         padding: '1.5rem',
@@ -271,6 +378,13 @@ const LeaveItem = ({ name, date }) => (
             <div style={{ fontSize: '0.9rem', fontWeight: '500' }}>{name}</div>
             <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>{date}</div>
         </div>
+    </div>
+);
+
+const ActivityItem = ({ time, text, type }) => (
+    <div style={{ display: 'flex', gap: '1rem', padding: '1rem', borderBottom: '1px solid var(--border-color)' }}>
+        <div style={{ minWidth: '100px', fontSize: '0.85rem', color: 'var(--text-muted)' }}>{time}</div>
+        <div style={{ fontWeight: '500' }}>{text}</div>
     </div>
 );
 
