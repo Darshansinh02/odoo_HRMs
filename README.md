@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 
 # Dayflow HRMS
 
@@ -37,3 +38,7 @@ Dayflow is a premium Human Resource Management System built with React, Vite, an
 - **Theme**: Dark Premium (Slate & Cyan)
 - **Styling**: Vanilla CSS with simple utility classes (Glassmorphism).
 - **Icons**: Lucide React.
+=======
+# odoo_HRMs
+odoo hackathone project of Human Resource Management Syatem
+>>>>>>> 068dc72f830bc09b9ef060a1cb0bc9f39a4a9a80
