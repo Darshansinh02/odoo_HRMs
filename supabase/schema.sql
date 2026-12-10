@@ -1,4 +1,3 @@
-
 -- Enable UUID extension
 create extension if not exists "uuid-ossp";
 
@@ -38,6 +37,11 @@ create policy "Users can view own attendance" on public.attendance for select us
 create policy "Admins can view all attendance" on public.attendance for select using (
   exists (select 1 from public.profiles where id = auth.uid() and role = 'admin')
 );
+create policy "Users can insert own attendance" on public.attendance for insert to authenticated
+  with check (auth.uid() = user_id);
+create policy "Users can update own attendance" on public.attendance for update to authenticated
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
 
 -- LEAVE REQUESTS TABLE
 create table public.leave_requests (
