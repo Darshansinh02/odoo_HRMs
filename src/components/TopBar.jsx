@@ -114,7 +114,7 @@ const TopBar = () => {
                                 onClick={async () => {
                                     setIsDropdownOpen(false);
                                     await signOut();
-                                    navigate('/login');
+                                    navigate('/login', { replace: true });
                                 }}
                                 style={{ width: '100%', padding: '0.75rem', display: 'flex', alignItems: 'center', gap: '0.75rem', borderRadius: '8px', background: 'transparent', color: 'var(--danger)', transition: 'background 0.2s', textAlign: 'left' }}
                                 onMouseEnter={(e) => e.target.style.background = 'rgba(239, 68, 68, 0.1)'}

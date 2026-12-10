@@ -1,4 +1,3 @@
-
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { supabase, isSupabaseConfigured } from '../supabaseClient';
 
@@ -79,14 +78,18 @@ export const AuthProvider = ({ children }) => {
     const signOut = async () => {
         try {
             if (isSupabaseConfigured()) {
-                await supabase.auth.signOut();
+                const { error } = await supabase.auth.signOut();
+                if (error) throw error;
             }
         } catch (error) {
-            console.error("Error signing out:", error);
+            console.error("Error signing out", error);
         } finally {
             setUser(null);
             setRole('employee');
+            localStorage.removeItem('sb-' + (supabaseUrl?.split('//')[1]?.split('.')[0] || '') + '-auth-token');
         }
+
+        return { error: null };
     };
 
     const resetPassword = async (email) => {

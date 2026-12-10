@@ -1,4 +1,3 @@
-
 import React from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import { LayoutDashboard, Users, Calendar, ClipboardList, DollarSign, User, LogOut, Hexagon } from 'lucide-react';
@@ -48,7 +47,7 @@ const Sidebar = () => {
                 <button
                     onClick={async () => {
                         await signOut();
-                        navigate('/login');
+                        navigate('/login', { replace: true });
                     }}
                     className="logout-btn"
                     style={{ border: 'none', cursor: 'pointer', fontSize: 'inherit', fontFamily: 'inherit' }}
