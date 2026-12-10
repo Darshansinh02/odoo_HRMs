@@ -86,7 +86,9 @@ export const AuthProvider = ({ children }) => {
         } finally {
             setUser(null);
             setRole('employee');
-            localStorage.removeItem('sb-' + (supabaseUrl?.split('//')[1]?.split('.')[0] || '') + '-auth-token');
+            Object.keys(localStorage)
+                .filter((key) => key.startsWith('sb-') && key.endsWith('-auth-token'))
+                .forEach((key) => localStorage.removeItem(key));
         }
 
         return { error: null };
